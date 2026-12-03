@@ -37,8 +37,10 @@ select:focus,input:focus,textarea:focus,button:focus-visible{outline:3px solid v
 </style>
 </head>
 <body>
-<div class="band"><div class="wrap" style="padding-bottom:0"><h1>IELTS Writing Clinic</h1><p>Nộp bài viết cho cô Na. Bài được lưu tự động trong lúc bạn viết.</p></div></div>
+<div class="band"><div class="wrap" style="padding-bottom:0"><h1>IELTS Writing Clinic</h1><p>Nộp bài viết cho cô Nga. Bài được lưu tự động trong lúc bạn viết.</p></div></div>
 <div class="wrap">
+
+<p style="margin:0 0 12px"><a href="https://claude.ai/artifact/FkDDJka51kWMMgjw1aw7Uz" target="_blank" rel="noopener" style="display:inline-block;background:#BEEADF;color:#1e2f3a;text-decoration:none;font-weight:700;border-radius:12px;padding:10px 20px">Xem kết quả chấm</a></p>
 
 <div class="card pink" id="notice">
   <b>Lưu ý trước khi viết</b><br>
@@ -48,7 +50,8 @@ select:focus,input:focus,textarea:focus,button:focus-visible{outline:3px solid v
 <div class="card" id="setup">
   <div class="row">
     <div class="field"><label for="name">Tên của bạn</label>
-      <select id="name"></select></div>
+      <select id="name"></select>
+      <input type="text" id="otherName" maxlength="60" placeholder="Nhập họ tên của bạn" autocomplete="off" hidden style="margin-top:8px"></div>
     <div class="field"><label for="phase">Loại bài nộp</label>
       <select id="phase">
         <option value="new">Bài mới</option>
@@ -98,7 +101,10 @@ var CONFIG = {
   var $=function(id){return document.getElementById(id)};
   var started=false,sid=Math.random().toString(36).slice(2,9),timer=null,dirty=false,lastWords=0,pastes=0,maxPaste=0,lastPaste=0,keys=0,submitted=false,sending=0;
   var nameSel=$('name'),taskSel=$('task'),phaseSel=$('phase'),essay=$('essay');
-  nameSel.innerHTML='<option value="">Chọn tên của bạn</option>'+CONFIG.STUDENTS.map(function(s){return '<option>'+s+'</option>'}).join('');
+  nameSel.innerHTML='<option value="">Chọn tên của bạn</option>'+CONFIG.STUDENTS.map(function(s){return '<option>'+s+'</option>'}).join('')+'<option value="__other">Tên khác (học sinh mới)</option>';
+  var otherIn=$('otherName');
+  function getName(){return nameSel.value==='__other'?otherIn.value.trim():nameSel.value}
+  nameSel.addEventListener('change',function(){otherIn.hidden=nameSel.value!=='__other';if(!otherIn.hidden)otherIn.focus()});
   taskSel.innerHTML=CONFIG.TASKS.map(function(t,i){return '<option value="'+i+'">'+t.label+'</option>'}).join('');
   function task(){return CONFIG.TASKS[+taskSel.value]}
   function wc(t){var m=String(t).trim().match(/\S+/g);return m?m.length:0}
@@ -110,12 +116,12 @@ var CONFIG = {
 
   function payload(ev,extra){
     var text=essay.value,w=wc(text);
-    var d={token:CONFIG.TOKEN,name:nameSel.value,topic:topic(),phase:phaseSel.value,field:'essay',event:ev,text:text,words:w,
+    var d={token:CONFIG.TOKEN,name:getName(),topic:topic(),phase:phaseSel.value,field:'essay',event:ev,text:text,words:w,
       delta:w-lastWords,pastes:pastes,maxPaste:maxPaste,pasteLen:lastPaste,keys:keys,sid:sid};
     if(extra)for(var k in extra)d[k]=extra[k];
     return d}
   function send(ev,extra,beacon){
-    if(!started||!nameSel.value||CONFIG.ENDPOINT.indexOf('PASTE_')===0)return Promise.resolve(false);
+    if(!started||!getName()||CONFIG.ENDPOINT.indexOf('PASTE_')===0)return Promise.resolve(false);
     var body=JSON.stringify(payload(ev,extra));
     if(beacon&&navigator.sendBeacon){try{return Promise.resolve(navigator.sendBeacon(CONFIG.ENDPOINT,new Blob([body],{type:'text/plain'})))}catch(e){}}
     return fetch(CONFIG.ENDPOINT,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:body,keepalive:true}).then(function(){return true},function(){return false})}
@@ -131,11 +137,11 @@ var CONFIG = {
     setTimeout(function(){send('paste').then(function(){})},0)});
 
   $('startBtn').addEventListener('click',function(){
-    if(!nameSel.value){$('startHint').textContent='Hãy chọn tên của bạn trước.';return}
+    if(!getName()){$('startHint').textContent='Hãy chọn tên của bạn trước.';return}
     if(task().id==='free'&&!$('freeTitle').value.trim()){$('startHint').textContent='Hãy ghi tên đề.';return}
-    if(CONFIG.ENDPOINT.indexOf('PASTE_')===0){$('startHint').textContent='Trang chưa được kết nối Sheet. Báo cô Na.';return}
+    if(CONFIG.ENDPOINT.indexOf('PASTE_')===0){$('startHint').textContent='Trang chưa được kết nối Sheet. Báo cô Nga.';return}
     started=true;
-    [nameSel,taskSel,phaseSel,$('freeTitle')].forEach(function(e){e.disabled=true});
+    [nameSel,otherIn,taskSel,phaseSel,$('freeTitle')].forEach(function(e){e.disabled=true});
     $('startBtn').hidden=true;$('startHint').textContent='';
     $('work').hidden=false;essay.focus();
     send('phase')});
