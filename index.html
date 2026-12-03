@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IELTS Writing Clinic: Nộp bài viết</title>
+<style>
+:root{--navy:#205877;--mint:#BEEADF;--blue:#BBE1F5;--pink:#FCD7D7;--soft:#f1f3f6;--line:#e1e5ea;--fg:#3d3d3d;--muted:#666b73;--ok:#2A7A5F}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.65 "Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:var(--fg);background:#fff}
+.band{background:var(--navy);color:#fff;padding:24px 16px}
+.band h1{margin:0;font-size:clamp(1.6rem,5vw,2.6rem)}
+.band p{margin:6px 0 0;opacity:.92}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px 64px}
+.card{border:2px solid var(--line);border-radius:16px;padding:18px;margin-top:16px;background:#fff}
+.card.mint{background:var(--mint);border-color:transparent}
+.card.pink{background:var(--pink);border-color:transparent}
+label{display:block;font-weight:700;font-size:.92rem;margin:0 0 6px}
+.field{margin-bottom:14px}
+select,input[type=text],textarea{width:100%;font:inherit;color:var(--fg);background:#fff;border:2px solid var(--line);border-radius:10px;padding:10px 12px}
+textarea{min-height:320px;resize:vertical;line-height:1.7}
+select:focus,input:focus,textarea:focus,button:focus-visible{outline:3px solid var(--navy);outline-offset:2px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:600px){.row{grid-template-columns:1fr}}
+.btn{border:0;background:var(--navy);color:#fff;border-radius:12px;padding:10px 22px;font:inherit;font-weight:700;min-height:44px;cursor:pointer}
+.btn.ghost{background:#fff;color:var(--fg);border:2px solid var(--line);font-weight:400}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-top:10px}
+.meta{font-size:.9rem;color:var(--muted)}
+.prompt{white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:12px 14px;margin:0}
+.msg{display:block;padding:10px 14px;border-radius:10px;background:#F7D2B5;font-size:.92rem;margin-top:12px}
+.msg.ok{background:var(--mint)}
+.prog{height:10px;background:var(--soft);border-radius:5px;overflow:hidden;margin-top:10px}
+.prog span{display:block;height:100%;width:0;background:#8ED9C3;transition:width .3s}
+.small{font-size:.88rem;color:var(--muted)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="band"><div class="wrap" style="padding-bottom:0"><h1>IELTS Writing Clinic</h1><p>Nộp bài viết cho cô Na. Bài được lưu tự động trong lúc bạn viết.</p></div></div>
+<div class="wrap">
+
+<div class="card pink" id="notice">
+  <b>Lưu ý trước khi viết</b><br>
+  Cô có thể xem bài bạn đang viết trong lúc bạn làm bài. Bài được lưu tự động sau vài giây và không được giữ lại trên máy này: nếu tải lại trang, ô viết sẽ trống. Bài làm của bạn được lưu để cô xem và chấm.
+</div>
+
+<div class="card" id="setup">
+  <div class="row">
+    <div class="field"><label for="name">Tên của bạn</label>
+      <select id="name"></select></div>
+    <div class="field"><label for="phase">Loại bài nộp</label>
+      <select id="phase">
+        <option value="new">Bài mới</option>
+        <option value="rewrite1">Viết lại lần 1</option>
+        <option value="rewrite2">Viết lại lần 2</option>
+        <option value="rewrite3">Viết lại lần 3</option>
+      </select></div>
+  </div>
+  <div class="field"><label for="task">Đề bài</label><select id="task"></select></div>
+  <div class="field" id="freeBox" hidden><label for="freeTitle">Tên đề (ghi ngắn, ví dụ: Buổi 12/11 intro 3 câu)</label>
+    <input type="text" id="freeTitle" maxlength="50"></div>
+  <div id="promptBox" hidden class="field"><label>Nội dung đề</label><pre class="prompt" id="promptText"></pre></div>
+  <button class="btn" id="startBtn">Bắt đầu viết</button>
+  <span class="small" id="startHint" style="margin-left:10px"></span>
+</div>
+
+<div class="card" id="work" hidden>
+  <div class="field"><label for="essay">Bài viết của bạn</label>
+    <textarea id="essay" spellcheck="false" placeholder="Viết bài ở đây..."></textarea></div>
+  <div class="bar">
+    <span class="meta"><b id="wc">0</b> từ · <span id="saveState">Chưa lưu</span></span>
+    <span><button class="btn ghost" id="copyBtn" type="button">Sao chép bài</button>
+    <button class="btn" id="submitBtn" type="button">Nộp bài</button></span>
+  </div>
+  <div class="prog" id="progWrap" hidden><span id="prog"></span></div>
+  <div id="out"></div>
+</div>
+
+</div>
+<script>
+/* ===================== CONFIG ===================== */
+var CONFIG = {
+  ENDPOINT: 'https://script.google.com/macros/s/AKfycbzoLdqJjcPolPn4KJJaPXWwylMhGxrtVRPH0Hi2zrTraoNxv_AHovbbHkqicrlSJtoc/exec',
+  TOKEN: 'na-ielts-2026-ghi-x7q3',      // phải giống TOKEN trong Code.gs
+  SAVE_EVERY_MS: 6000,
+  STUDENTS: ['Khánh Linh', 'Thu Hằng', 'Tuệ Minh'],
+  TASKS: [
+    {id: 't2-intl-coop', label: 'Task 2: International cooperation', min: 250,
+     prompt: 'Some people say that most of the urgent problems can only be solved with international cooperation. To what extent do you agree or disagree?'},
+    {id: 't1-bananas', label: 'Task 1: Banana prices (biểu đồ đường)', min: 150,
+     prompt: 'The graph below gives information about the price of bananas in four countries between 1996 and 2004.\nSummarise the information by selecting and reporting the main features, and make comparisons where relevant.\n(Xem biểu đồ trong trang Kết quả chấm bài.)'},
+    {id: 'free', label: 'Bài khác (tự ghi tên đề)', min: 0, prompt: ''}
+  ]
+};
+/* ================================================== */
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var started=false,sid=Math.random().toString(36).slice(2,9),timer=null,dirty=false,lastWords=0,pastes=0,maxPaste=0,lastPaste=0,keys=0,submitted=false,sending=0;
+  var nameSel=$('name'),taskSel=$('task'),phaseSel=$('phase'),essay=$('essay');
+  nameSel.innerHTML='<option value="">Chọn tên của bạn</option>'+CONFIG.STUDENTS.map(function(s){return '<option>'+s+'</option>'}).join('');
+  taskSel.innerHTML=CONFIG.TASKS.map(function(t,i){return '<option value="'+i+'">'+t.label+'</option>'}).join('');
+  function task(){return CONFIG.TASKS[+taskSel.value]}
+  function wc(t){var m=String(t).trim().match(/\S+/g);return m?m.length:0}
+  function topic(){var t=task();if(t.id==='free'){var f=$('freeTitle').value.trim();return ('tu-chon: '+f).slice(0,60)}return t.id}
+  function showTask(){var t=task(),free=t.id==='free';$('freeBox').hidden=!free;$('promptBox').hidden=free;if(!free)$('promptText').textContent=t.prompt}
+  taskSel.addEventListener('change',showTask);showTask();
+  function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  function msg(t,ok){$('out').innerHTML='<span class="msg'+(ok?' ok':'')+'" role="status">'+esc(t)+'</span>'}
+
+  function payload(ev,extra){
+    var text=essay.value,w=wc(text);
+    var d={token:CONFIG.TOKEN,name:nameSel.value,topic:topic(),phase:phaseSel.value,field:'essay',event:ev,text:text,words:w,
+      delta:w-lastWords,pastes:pastes,maxPaste:maxPaste,pasteLen:lastPaste,keys:keys,sid:sid};
+    if(extra)for(var k in extra)d[k]=extra[k];
+    return d}
+  function send(ev,extra,beacon){
+    if(!started||!nameSel.value||CONFIG.ENDPOINT.indexOf('PASTE_')===0)return Promise.resolve(false);
+    var body=JSON.stringify(payload(ev,extra));
+    if(beacon&&navigator.sendBeacon){try{return Promise.resolve(navigator.sendBeacon(CONFIG.ENDPOINT,new Blob([body],{type:'text/plain'})))}catch(e){}}
+    return fetch(CONFIG.ENDPOINT,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:body,keepalive:true}).then(function(){return true},function(){return false})}
+  function save(ev){
+    if(!dirty&&ev==='save')return Promise.resolve();
+    dirty=false;$('saveState').textContent='Đang lưu...';
+    return send(ev||'save').then(function(ok){lastWords=wc(essay.value);$('saveState').textContent=ok?'Đã lưu '+new Date().toLocaleTimeString('vi-VN'):'Chưa lưu được, đang thử lại'; if(!ok)dirty=true})}
+  function sched(){dirty=true;$('saveState').textContent='Chưa lưu';clearTimeout(timer);timer=setTimeout(function(){save('save')},CONFIG.SAVE_EVERY_MS)}
+
+  essay.addEventListener('input',function(){$('wc').textContent=wc(essay.value);if(submitted){submitted=false;$('submitBtn').disabled=false;$('out').innerHTML=''}sched()});
+  essay.addEventListener('keydown',function(){keys++});
+  essay.addEventListener('paste',function(e){var t=(e.clipboardData||window.clipboardData).getData('text')||'';pastes++;lastPaste=t.length;if(t.length>maxPaste)maxPaste=t.length;
+    setTimeout(function(){send('paste').then(function(){})},0)});
+
+  $('startBtn').addEventListener('click',function(){
+    if(!nameSel.value){$('startHint').textContent='Hãy chọn tên của bạn trước.';return}
+    if(task().id==='free'&&!$('freeTitle').value.trim()){$('startHint').textContent='Hãy ghi tên đề.';return}
+    if(CONFIG.ENDPOINT.indexOf('PASTE_')===0){$('startHint').textContent='Trang chưa được kết nối Sheet. Báo cô Na.';return}
+    started=true;
+    [nameSel,taskSel,phaseSel,$('freeTitle')].forEach(function(e){e.disabled=true});
+    $('startBtn').hidden=true;$('startHint').textContent='';
+    $('work').hidden=false;essay.focus();
+    send('phase')});
+
+  $('copyBtn').addEventListener('click',function(){
+    var t=essay.value;if(!t)return;
+    (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){msg('Đã sao chép bài viết.',true)},function(){essay.select();try{document.execCommand('copy');msg('Đã sao chép bài viết.',true)}catch(e){msg('Hãy chọn và sao chép thủ công.')}})});
+
+  $('submitBtn').addEventListener('click',function(){
+    var w=wc(essay.value),t=task();
+    if(w<20){msg('Bài còn quá ngắn, hãy viết thêm trước khi nộp.');return}
+    if(t.min&&w<t.min&&!confirm('Bài mới '+w+' từ, yêu cầu tối thiểu '+t.min+' từ. Vẫn nộp?'))return;
+    clearTimeout(timer);$('submitBtn').disabled=true;$('progWrap').hidden=false;$('prog').style.width='30%';
+    var p=function(){return fetch(CONFIG.ENDPOINT,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:JSON.stringify(payload('submit')),keepalive:true}).then(function(){return true},function(){return false})};
+    $('prog').style.width='60%';
+    p().then(function(ok){
+      $('prog').style.width='100%';
+      if(ok){submitted=true;lastWords=w;msg('Đã gửi bài ('+w+' từ). Cô sẽ chấm và đăng kết quả trong trang Kết quả chấm bài. Bạn nên sao chép bản bài viết của mình để giữ.',true)}
+      else{$('submitBtn').disabled=false;msg('Chưa gửi được. Kiểm tra mạng rồi bấm Nộp bài lại. Bài của bạn vẫn còn trong ô viết.')}
+      setTimeout(function(){$('progWrap').hidden=true;$('prog').style.width='0'},1200)})});
+
+  window.addEventListener('pagehide',function(){if(started&&essay.value&&!submitted)send('leave',null,true)});
+})();
+</script>
+</body>
+</html>
