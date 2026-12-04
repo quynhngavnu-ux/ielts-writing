@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Bảng giáo viên · IELTS Writing Clinic</title>
+<style>
+:root{--navy:#205877;--mint:#BEEADF;--pink:#FCD7D7;--soft:#f1f3f6;--line:#e1e5ea;--fg:#2f3640;--muted:#666b73;--ok:#2A7A5F;--warn:#B4580F}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:var(--fg);background:#fff}
+.band{background:var(--navy);color:#fff;padding:20px 16px}
+.band h1{margin:0;font-size:1.6rem}.band p{margin:4px 0 0;opacity:.9}
+.wrap{max-width:1000px;margin:0 auto;padding:16px}
+.card{border:2px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px;background:#fff}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.tab{border:0;background:var(--soft);border-radius:10px;padding:9px 16px;font:inherit;cursor:pointer}
+.tab[aria-selected=true]{background:var(--navy);color:#fff}
+button.btn{border:0;background:var(--navy);color:#fff;border-radius:10px;padding:8px 16px;font:inherit;cursor:pointer}
+button.btn.ghost{background:#fff;color:var(--fg);border:2px solid var(--line)}
+button.btn.mint{background:var(--mint);color:#1e2f3a;font-weight:700}
+button.btn.danger{background:#fff;color:#C93D3D;border:2px solid #f0c4c4}
+input,textarea,select{width:100%;font:inherit;border:2px solid var(--line);border-radius:10px;padding:9px 11px;background:#fff;color:var(--fg)}
+textarea{min-height:110px;resize:vertical}
+label{font-weight:700;font-size:.92rem;display:block;margin:10px 0 4px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.chip{display:inline-block;font-size:.8rem;font-weight:700;padding:2px 10px;border-radius:999px;background:var(--soft)}
+.chip.ok{background:var(--mint);color:#1e5a46}.chip.live{background:#d9ecfb;color:#1F6FA8}.chip.warn{background:var(--pink);color:#a33}
+.meta{color:var(--muted);font-size:.88rem}
+pre.essay{white-space:pre-wrap;font:inherit;background:var(--soft);border-radius:10px;padding:12px;margin:10px 0 0}
+.msg{padding:8px 12px;border-radius:10px;background:#fdeacc;margin:8px 0}
+.msg.ok{background:var(--mint)}
+.stuh{font-weight:700;font-size:1.05rem}
+hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+@media(max-width:600px){.wrap{padding:10px}}
+</style>
+</head>
+<body>
+<div class="band"><div class="wrap" style="padding:0"><h1>Bảng giáo viên</h1><p>Nhận bài, đăng đề mới và lấy bài để nhờ Claude chấm.</p></div></div>
+<div class="wrap">
+
+<div class="card" id="login">
+  <label for="tok">Mã giáo viên (TEACHER_TOKEN)</label>
+  <div class="row"><input type="password" id="tok" autocomplete="off" style="max-width:320px"><button class="btn" id="go">Đăng nhập</button></div>
+  <div class="meta" style="margin-top:6px">Mã này chỉ nằm trong Code.gs của cô. Đừng gửi trang này hoặc mã này cho học sinh.</div>
+  <div id="loginMsg"></div>
+</div>
+
+<div id="app" hidden>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" data-t="inbox" aria-selected="true">Bài nhận</button>
+    <button class="tab" role="tab" data-t="prompts" aria-selected="false">Đề bài</button>
+    <button class="btn ghost" id="refresh" style="margin-left:auto">Làm mới</button>
+  </div>
+  <div class="meta" id="stamp" style="margin-bottom:10px"></div>
+  <div id="inbox"></div>
+  <div id="prompts" hidden></div>
+</div>
+</div>
+
+<script>
+var CONFIG={ENDPOINT:'https://script.google.com/macros/s/AKfycbzoLdqJjcPolPn4KJJaPXWwylMhGxrtVRPH0Hi2zrTraoNxv_AHovbbHkqicrlSJtoc/exec',REFRESH_MS:10000,ACTIVE_MIN:5,BIG_PASTE:150};
+var BUILTIN=[
+ {id:'t2-intl-coop',label:'Task 2: International cooperation',prompt:'Some people say that most of the urgent problems can only be solved with international cooperation. To what extent do you agree or disagree?'},
+ {id:'t1-bananas',label:'Task 1: Banana prices (biểu đồ đường)',prompt:'The graph below gives information about the price of bananas in four countries between 1996 and 2004. Summarise the information by selecting and reporting the main features, and make comparisons where relevant.'}
+];
+var PHASE={'new':'Bài mới',rewrite1:'Viết lại lần 1',rewrite2:'Viết lại lần 2',rewrite3:'Viết lại lần 3'};
+var S={token:'',rows:[],prompts:[],open:{},tab:'inbox',edit:null,timer:null};
+var $=function(id){return document.getElementById(id)};
+function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function allPrompts(){var ids={};S.prompts.forEach(function(p){ids[p.id]=1});return S.prompts.concat(BUILTIN.filter(function(b){return !ids[b.id]}))}
+function topicInfo(t){var p=allPrompts().filter(function(x){return x.id===t})[0];if(p)return p;return {id:t,label:String(t).replace(/^tu-chon: /,'Bài khác: '),prompt:''}}
+function when(s){return s?String(s).slice(5,16).replace('-','/'):''}
+function minsAgo(s){var d=new Date(String(s).replace(' ','T'));return isNaN(d)?9999:(Date.now()-d.getTime())/60000}
+function api(q){return fetch(CONFIG.ENDPOINT+'?'+q).then(function(r){return r.json()})}
+function load(){
+  if(CONFIG.ENDPOINT.indexOf('PASTE_')===0){$('loginMsg').innerHTML='<div class="msg">Trang chưa có ENDPOINT. Dán URL /exec vào CONFIG.</div>';return Promise.resolve()}
+  var t=encodeURIComponent(S.token);
+  return Promise.all([api('action=live&token='+t),api('action=allprompts&token='+t)]).then(function(r){
+    if(!r[0].ok){throw new Error(r[0].error==='token'?'Sai mã giáo viên.':'Lỗi: '+r[0].error)}
+    S.rows=r[0].rows||[];S.prompts=(r[1]&&r[1].ok&&r[1].rows)||[];
+    $('login').hidden=true;$('app').hidden=false;
+    $('stamp').textContent='Cập nhật lúc '+new Date().toLocaleTimeString('vi-VN')+' · tự làm mới mỗi '+(CONFIG.REFRESH_MS/1000)+' giây';
+    try{sessionStorage.setItem('tt',S.token)}catch(e){}
+    render();
+  }).catch(function(e){
+    $('loginMsg').innerHTML='<div class="msg">'+esc(e.message==='Failed to fetch'?'Không kết nối được. Kiểm tra ENDPOINT và quyền truy cập Bất kỳ ai.':e.message)+'</div>';
+    $('login').hidden=false;$('app').hidden=true;
+  });
+}
+function status(r){
+  if(r.submittedAt)return '<span class="chip ok">Đã nộp '+esc(when(r.submittedAt))+'</span>';
+  if(minsAgo(r.updated)<=CONFIG.ACTIVE_MIN)return '<span class="chip live">Đang viết</span>';
+  return '<span class="chip">Dừng lúc '+esc(when(r.updated))+'</span>';
+}
+function key(r){return [r.name,r.topic,r.phase].join('|')}
+function claudeText(r){
+  var t=topicInfo(r.topic);
+  return 'Chấm bài IELTS Writing giúp mình.\nHọc sinh: '+r.name+'\nĐề: '+t.label+(t.prompt?'\n'+t.prompt:'')+'\nLoại bài: '+(PHASE[r.phase]||r.phase)+'\nSố từ: '+r.words+' · Số lần dán: '+r.pastes+(r.maxPaste?' (lần dán lớn nhất '+r.maxPaste+' ký tự)':'')+'\nNộp lúc: '+(r.submittedAt||'chưa nộp')+'\n\nBÀI LÀM:\n'+r.text;
+}
+function renderInbox(){
+  var rows=S.rows.slice().sort(function(a,b){return String(b.updated).localeCompare(String(a.updated))});
+  if(!rows.length){$('inbox').innerHTML='<div class="card">Chưa có bài nào.</div>';return}
+  var live=rows.filter(function(r){return !r.submittedAt&&minsAgo(r.updated)<=CONFIG.ACTIVE_MIN}).length,sub=rows.filter(function(r){return r.submittedAt}).length;
+  var h='<div class="meta" style="margin-bottom:8px">'+rows.length+' bài · '+sub+' đã nộp · '+live+' đang viết</div>';
+  h+=rows.map(function(r,i){
+    var k=key(r),o=S.open[k],t=topicInfo(r.topic),big=r.maxPaste>=CONFIG.BIG_PASTE;
+    return '<div class="card"><div class="row"><span class="stuh">'+esc(r.name)+'</span>'+status(r)+(big?'<span class="chip warn">Dán '+r.maxPaste+' ký tự</span>':'')+'</div>'
+     +'<div class="meta">'+esc(t.label)+' · '+esc(PHASE[r.phase]||r.phase)+' · '+r.words+' từ · dán '+r.pastes+' lần · cập nhật '+esc(when(r.updated))+'</div>'
+     +'<div class="row" style="margin-top:8px"><button class="btn ghost" data-a="open" data-i="'+i+'">'+(o?'Ẩn bài':'Xem bài')+'</button><button class="btn mint" data-a="copy" data-i="'+i+'">Sao chép để nhờ Claude chấm</button></div>'
+     +(o?'<pre class="essay">'+esc(r.text||'(trống)')+'</pre>':'')+'<div id="cm'+i+'"></div></div>';
+  }).join('');
+  $('inbox').innerHTML=h;$('inbox')._rows=rows;
+}
+function renderPrompts(){
+  var e=S.edit||{id:'',label:'',min:250,prompt:'',shown:true};
+  var h='<div class="card"><div class="stuh">'+(S.edit?'Sửa đề':'Đăng đề mới')+'</div>'
+   +'<label for="pl">Tên đề (học sinh thấy trong danh sách)</label><input id="pl" maxlength="100" value="'+esc(e.label)+'" placeholder="Ví dụ: Task 2: Online education">'
+   +'<div class="row"><div style="flex:1;min-width:140px"><label for="pm">Số từ tối thiểu</label><input id="pm" type="number" min="0" value="'+esc(e.min)+'"></div></div>'
+   +'<label for="pp">Nội dung đề</label><textarea id="pp" maxlength="4000">'+esc(e.prompt)+'</textarea>'
+   +'<div class="row" style="margin-top:10px"><button class="btn" data-a="savep">'+(S.edit?'Lưu thay đổi':'Đăng đề')+'</button>'+(S.edit?'<button class="btn ghost" data-a="cancel">Hủy</button>':'')+'</div><div id="pmsg"></div></div>';
+  h+='<div class="meta" style="margin-bottom:8px">Đề trong Sheet ('+S.prompts.length+'). Hai đề có sẵn trong trang học sinh (International cooperation, Banana prices) luôn hiện.</div>';
+  h+=S.prompts.map(function(p,i){return '<div class="card"><div class="row"><span class="stuh">'+esc(p.label)+'</span>'+(p.shown?'<span class="chip ok">Đang hiện</span>':'<span class="chip">Đã ẩn</span>')+'</div>'
+   +'<div class="meta">'+esc(p.id)+' · tối thiểu '+p.min+' từ</div><div style="margin:6px 0;white-space:pre-wrap">'+esc(p.prompt)+'</div>'
+   +'<div class="row"><button class="btn ghost" data-a="editp" data-i="'+i+'">Sửa</button><button class="btn ghost" data-a="togp" data-i="'+i+'">'+(p.shown?'Ẩn khỏi trang học sinh':'Hiện lại')+'</button><button class="btn danger" data-a="delp" data-i="'+i+'">Xóa</button></div></div>'}).join('');
+  $('prompts').innerHTML=h;
+}
+function render(){
+  if(S.tab==='inbox'){var ae=document.activeElement;renderInbox()}
+  else if(!S.editing)renderPrompts();
+}
+function post(obj){
+  obj.action='prompt';obj.token=S.token;
+  return fetch(CONFIG.ENDPOINT,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(obj)});
+}
+function slug(s){return String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,28)}
+function afterSave(msg){S.editing=false;S.edit=null;setTimeout(function(){load().then(function(){S.tab='prompts';renderPrompts();$('pmsg').innerHTML='<div class="msg ok">'+msg+'</div>'})},1800)}
+document.addEventListener('click',function(ev){
+  var b=ev.target.closest('[data-a],.tab');if(!b)return;
+  if(b.classList.contains('tab')){S.tab=b.dataset.t;S.editing=false;document.querySelectorAll('.tab').forEach(function(x){x.setAttribute('aria-selected',x===b)});$('inbox').hidden=S.tab!=='inbox';$('prompts').hidden=S.tab!=='prompts';render();return}
+  var a=b.dataset.a,i=+b.dataset.i;
+  if(a==='open'){var r=$('inbox')._rows[i],k=key(r);S.open[k]=!S.open[k];renderInbox()}
+  else if(a==='copy'){var r2=$('inbox')._rows[i],txt=claudeText(r2),m=$('cm'+i);
+    (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(function(){m.innerHTML='<div class="msg ok">Đã sao chép. Dán vào chat với Claude.</div>'}).catch(function(){m.innerHTML='<div class="msg">Không sao chép tự động được. Chọn và sao chép đoạn dưới:</div><textarea readonly>'+esc(txt)+'</textarea>'})}
+  else if(a==='savep'){var label=$('pl').value.trim(),pr=$('pp').value.trim();
+    if(!label||!pr){$('pmsg').innerHTML='<div class="msg">Cần điền tên đề và nội dung đề.</div>';return}
+    var id=S.edit?S.edit.id:(slug(label)||'de')+'-'+Date.now().toString(36).slice(-4);
+    $('pmsg').innerHTML='<div class="msg">Đang lưu...</div>';
+    post({op:'save',id:id,label:label,min:+$('pm').value||0,prompt:pr,shown:S.edit?S.edit.shown:true}).then(function(){afterSave('Đã lưu đề. Học sinh tải lại trang là thấy.')}).catch(function(){$('pmsg').innerHTML='<div class="msg">Lưu không được. Thử lại.</div>'})}
+  else if(a==='cancel'){S.edit=null;S.editing=false;renderPrompts()}
+  else if(a==='editp'){S.edit=S.prompts[i];S.editing=false;renderPrompts();window.scrollTo(0,0)}
+  else if(a==='togp'){var p=S.prompts[i];post({op:'save',id:p.id,label:p.label,min:p.min,prompt:p.prompt,shown:!p.shown}).then(function(){afterSave('Đã cập nhật.')})}
+  else if(a==='delp'){var q=S.prompts[i];if(confirm('Xóa đề "'+q.label+'"? Bài đã nộp vẫn còn trong Sheet.'))post({op:'delete',id:q.id}).then(function(){afterSave('Đã xóa đề.')})}
+});
+document.addEventListener('input',function(ev){if(ev.target.closest&&ev.target.closest('#prompts'))S.editing=true});
+$('refresh').onclick=function(){load()};
+$('go').onclick=function(){S.token=$('tok').value.trim();if(S.token)load().then(start)};
+$('tok').addEventListener('keydown',function(e){if(e.key==='Enter')$('go').click()});
+function start(){if(S.timer||$('app').hidden)return;S.timer=setInterval(function(){if(!document.hidden&&S.tab==='inbox')load()},CONFIG.REFRESH_MS)}
+try{var st=sessionStorage.getItem('tt');if(st){S.token=st;load().then(start)}}catch(e){}
+</script>
+</body>
+</html>

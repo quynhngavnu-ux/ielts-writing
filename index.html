@@ -111,6 +111,16 @@ var CONFIG = {
   function topic(){var t=task();if(t.id==='free'){var f=$('freeTitle').value.trim();return ('tu-chon: '+f).slice(0,60)}return t.id}
   function showTask(){var t=task(),free=t.id==='free';$('freeBox').hidden=!free;$('promptBox').hidden=free;if(!free)$('promptText').textContent=t.prompt}
   taskSel.addEventListener('change',showTask);showTask();
+  // Đề do cô đăng trong Sheet (tab Prompts): thêm vào danh sách trước mục "Bài khác".
+  if(CONFIG.ENDPOINT.indexOf('PASTE_')!==0){fetch(CONFIG.ENDPOINT+'?action=prompts').then(function(r){return r.json()}).then(function(j){
+    if(!j||!j.ok||!j.rows||!j.rows.length||started)return;
+    var cur=task().id,base=CONFIG.TASKS.filter(function(t){return t.id!=='free'}),free=CONFIG.TASKS.filter(function(t){return t.id==='free'});
+    var extra=j.rows.filter(function(x){return !base.some(function(b){return b.id===x.id})}).map(function(x){return {id:x.id,label:x.label,min:x.min||0,prompt:x.prompt}});
+    CONFIG.TASKS=extra.concat(base,free);
+    taskSel.innerHTML=CONFIG.TASKS.map(function(t,i){return '<option value="'+i+'">'+t.label+'</option>'}).join('');
+    CONFIG.TASKS.forEach(function(t,i){if(t.id===cur)taskSel.value=i});
+    showTask();
+  }).catch(function(){})}
   function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
   function msg(t,ok){$('out').innerHTML='<span class="msg'+(ok?' ok':'')+'" role="status">'+esc(t)+'</span>'}
 
